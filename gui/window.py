@@ -5,7 +5,7 @@ from PyQt6.QtWidgets import (
     QHBoxLayout, QPushButton, QStatusBar, QMessageBox
 )
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QIcon
+from PyQt6.QtGui import QFont
 
 from .dashboard import DashboardView
 from .config_editor import ConfigEditorView
@@ -25,6 +25,25 @@ class MainWindow(QMainWindow):
 
         self._setup_ui()
         self._setup_status_bar()
+
+        # Wire dashboard buttons to pipeline/monitor tabs
+        self.tab_dashboard.set_run_callback(self._dashboard_run_pipeline)
+        self.tab_dashboard.set_monitor_callback(self._dashboard_run_monitor)
+
+    def _dashboard_run_pipeline(self) -> None:
+        """Switch to Pipeline tab and trigger run."""
+        self.tabs.setCurrentIndex(2)  # Pipeline tab
+        # Copy refresh/no_charts state from dashboard
+        self.tab_pipeline.refresh_cb.setChecked(
+            self.tab_dashboard.refresh_cb.isChecked())
+        self.tab_pipeline.no_charts_cb.setChecked(
+            self.tab_dashboard.no_charts_cb.isChecked())
+        self.tab_pipeline._run_pipeline()
+
+    def _dashboard_run_monitor(self) -> None:
+        """Switch to Monitor tab and trigger run."""
+        self.tabs.setCurrentIndex(3)  # Monitor tab
+        self.tab_monitor._run()
 
     def _setup_ui(self) -> None:
         central = QWidget()
@@ -56,6 +75,8 @@ class MainWindow(QMainWindow):
 
     def _setup_status_bar(self) -> None:
         self.status = QStatusBar()
+        font = QFont("JetBrains Mono", 11)
+        self.status.setFont(font)
         self.status.setStyleSheet("""
             QStatusBar {
                 background: #23262b;

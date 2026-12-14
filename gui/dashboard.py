@@ -4,10 +4,10 @@ from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QGroupBox,
     QPushButton, QGridLayout, QFrame, QCheckBox
 )
-from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QFont
 
-from .config_loader import get_all_config, get_config_value
+from .config_loader import get_all_config
 
 
 class _MetricCard(QFrame):
@@ -50,6 +50,7 @@ class DashboardView(QWidget):
 
     def __init__(self):
         super().__init__()
+        self._cards = []
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 24, 24, 24)
         layout.setSpacing(16)
@@ -88,21 +89,10 @@ class DashboardView(QWidget):
 
         # Metric cards
         metrics_group = QGroupBox("Current Configuration")
-        metrics_grid = QGridLayout(metrics_group)
-        metrics_grid.setSpacing(12)
+        self.metrics_grid = QGridLayout(metrics_group)
+        self.metrics_grid.setSpacing(12)
 
-        cfg = get_all_config()
-        cards = [
-            _MetricCard("Capital", f"${cfg.get('CAPITAL', 0):,.0f}", "Starting portfolio value", "#70c9a8"),
-            _MetricCard("Beta Target", f"{cfg.get('BETA_TARGET', 0):.2f}",
-                       f"Band: {cfg.get('BETA_LO', 0)}–{cfg.get('BETA_HI', 0)}", "#2a9d8f"),
-            _MetricCard("Holdings", f"{cfg.get('MIN_N', 0)}–{cfg.get('MAX_N', 0)}",
-                       "Min–Max positions", "#e8eaed"),
-            _MetricCard("Horizon", f"{cfg.get('HORIZON_DAYS', 0)} days",
-                       f"Risk simulation window", "#9ca0a8"),
-        ]
-        for i, card in enumerate(cards):
-            metrics_grid.addWidget(card, i // 2, i % 2)
+        self._build_cards()
         layout.addWidget(metrics_group)
 
         # Status
@@ -112,6 +102,42 @@ class DashboardView(QWidget):
 
         layout.addStretch()
 
+    def _build_cards(self) -> None:
+        """Build metric cards from current config."""
+        cfg = get_all_config()
+        card_specs = [
+            ("Capital", f"${cfg.get('CAPITAL', 0):,.0f}", "Starting portfolio value", "#70c9a8"),
+            ("Beta Target", f"{cfg.get('BETA_TARGET', 0):.2f}",
+             f"Band: {cfg.get('BETA_LO', 0)}–{cfg.get('BETA_HI', 0)}", "#2a9d8f"),
+            ("Holdings", f"{cfg.get('MIN_N', 0)}–{cfg.get('MAX_N', 0)}",
+             "Min–Max positions", "#e8eaed"),
+            ("Horizon", f"{cfg.get('HORIZON_DAYS', 0)} days",
+             "Risk simulation window", "#9ca0a8"),
+        ]
+        self._cards = []
+        for title, value, subtitle, color in card_specs:
+            card = _MetricCard(title, value, subtitle, color)
+            self._cards.append(card)
+
+        for i, card in enumerate(self._cards):
+            self.metrics_grid.addWidget(card, i // 2, i % 2)
+
     def refresh_metrics(self) -> None:
-        """Reload config values and update cards."""
-        pass
+        """Reload config values and update existing cards."""
+        cfg = get_all_config()
+        updates = [
+            f"${cfg.get('CAPITAL', 0):,.0f}",
+            f"{cfg.get('BETA_TARGET', 0):.2f}",
+            f"{cfg.get('MIN_N', 0)}–{cfg.get('MAX_N', 0)}",
+            f"{cfg.get('HORIZON_DAYS', 0)} days",
+        ]
+        for card, value in zip(self._cards, updates):
+            card.set_value(value)
+
+    def set_run_callback(self, callback) -> None:
+        """Connect the run button to an external handler."""
+        self.run_btn.clicked.connect(callback)
+
+    def set_monitor_callback(self, callback) -> None:
+        """Connect the monitor button to an external handler."""
+        self.monitor_btn.clicked.connect(callback)

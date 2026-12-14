@@ -149,8 +149,10 @@ def validate_config(changes: dict) -> list[str]:
             continue
         typ, cat, name, _ = SCHEMA[attr]
 
-        # Type check
-        if not isinstance(value, typ):
+        # Type check — accept int for float fields
+        if typ == float and isinstance(value, (int, float)):
+            pass
+        elif not isinstance(value, typ):
             errors.append(f"{name}: expected {typ.__name__}, got {type(value).__name__}")
 
         # Range checks

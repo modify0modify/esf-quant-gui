@@ -284,6 +284,10 @@ class ConfigEditorView(QWidget):
         hlayout.addWidget(title)
         hlayout.addStretch()
 
+        self.sleeve_sum_label = QLabel("")
+        self.sleeve_sum_label.setStyleSheet("color: #60646c; font-size: 11px; padding: 0 16px;")
+        hlayout.addWidget(self.sleeve_sum_label)
+
         self.save_btn = QPushButton("Apply Changes")
         self.save_btn.setObjectName("primary")
         self.save_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -302,6 +306,7 @@ class ConfigEditorView(QWidget):
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll_widget = QWidget()
+        scroll_widget.setObjectName("scroll_widget")
         scroll_layout = QVBoxLayout(scroll_widget)
         scroll_layout.setContentsMargins(24, 16, 24, 24)
         scroll_layout.setSpacing(12)
@@ -353,7 +358,21 @@ class ConfigEditorView(QWidget):
 
     def _reset(self) -> None:
         """Reload from config module (discard unsaved edits)."""
-        for section in self._sections.values():
-            # Rebuild each section from current config
-            pass
+        # Remove old sections and rebuild them
+        scroll_widget = self.findChild(QWidget, "scroll_widget")
+        if scroll_widget:
+            scroll_layout = scroll_widget.layout()
+            if scroll_layout:
+                # Clear existing sections
+                for section in list(self._sections.values()):
+                    section.deleteLater()
+                self._sections.clear()
+
+                # Rebuild from current config
+                for cat_key, cat_name in CATEGORIES:
+                    section = _ConfigSection(cat_key, cat_name)
+                    self._sections[cat_key] = section
+                    scroll_layout.insertWidget(scroll_layout.count() - 1, section)
+
+        self._error_label.setVisible(False)
         QMessageBox.information(self, "Reset", "Form values reloaded from config.py.")

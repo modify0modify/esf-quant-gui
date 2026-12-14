@@ -5,10 +5,11 @@ from pathlib import Path
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QTableWidget, QTableWidgetItem, QHeaderView, QTabWidget,
-    QGroupBox, QTextEdit, QFileDialog, QMessageBox, QFrame
+    QGroupBox, QTextEdit, QFileDialog, QMessageBox, QFrame,
+    QScrollArea
 )
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QFont
+from PyQt6.QtGui import QFont, QPixmap
 
 from .config_loader import get_config_value
 
@@ -77,6 +78,38 @@ class OutputsView(QWidget):
             return
 
         self.file_tabs.clear()
+
+        # Show PNG charts first
+        png_files = sorted(out_dir.glob("*.png"))
+        for png_file in png_files:
+            tab = QWidget()
+            tab_layout = QVBoxLayout(tab)
+            tab_layout.setContentsMargins(8, 8, 8, 8)
+
+            scroll = QScrollArea()
+            scroll.setWidgetResizable(True)
+            scroll.setFrameShape(QFrame.Shape.NoFrame)
+
+            pixmap = QPixmap(str(png_file))
+            if not pixmap.isNull():
+                lbl = QLabel()
+                lbl.setPixmap(pixmap.scaledToWidth(900, Qt.TransformationMode.SmoothTransformation))
+                lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                scroll.setWidget(lbl)
+                tab_layout.addWidget(scroll)
+
+                info = QLabel(f"{png_file.name}  ({png_file.stat().st_size / 1024:.0f} KB)")
+                info.setStyleSheet("color: #60646c; font-size: 11px;")
+                tab_layout.addWidget(info)
+            else:
+                lbl = QLabel(f"Could not load {png_file.name}")
+                lbl.setStyleSheet("color: #e76f51; padding: 20px;")
+                tab_layout.addWidget(lbl)
+
+            name = png_file.stem[:20]
+            self.file_tabs.addTab(tab, name)
+
+        # Then CSV tables
         for csv_file in csv_files:
             tab = QWidget()
             tab_layout = QVBoxLayout(tab)
