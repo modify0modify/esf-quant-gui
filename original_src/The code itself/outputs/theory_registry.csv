@@ -1,0 +1,14 @@
+formula,source,where_in_code,role
+Expected geometric growth g = mu - s^2/2,Quant report 1,theory.growth_rate; optimize.py,Decision
+Portfolio variance w'Sigma w (Ledoit-Wolf),Quant report 2.3,estimate.shrunk_cov; optimize.py,Decision
+Sharpe ratio,Quant report 2.3,optimize.portfolio_stats; comparison table,Ranking / comparison
+Multinomial logit P_green,Quant report 1.1,theory.p_green; plots.logit,Illustration (gamma is an assumption)
+Prospect-theory value function,Quant report 1.2,theory.prospect_value; risk.evaluate,Diagnostic (client suitability)
+"Ruin bound psi <= exp(-R x), R = 2g/s^2",Quant report 1.3,theory.ruin_bound_inf / ruin_finite; risk.ruin_table,Diagnostic
+GBM closed form,Quant report 2.1,risk.simulate_gbm_terminal,Baseline simulation
+"Multivariate Student-t Monte Carlo (Cholesky, shared chi-square)",Spec 3.2,risk.simulate_paths,Decision input and diagnostic
+VaR / CVaR (historical + simulated),Quant report 2.2,theory.var_cvar; risk.py,Diagnostic
+Excess kurtosis (scipy.stats.kurtosis),Quant report 2.2,screen.price_stats,Screen (stocks only)
+"GARCH(1,1)",Quant report 2.4,monitor.garch_forecast; theory.garch_next_variance,Monitor
+"Beta band, sleeve bands, caps, name count",Spec / IPS,optimize.py,Constraints
+Correlation de-duplication,Spec,screen.select,Screen
