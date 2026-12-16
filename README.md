@@ -10,7 +10,7 @@
 
 ESF Quant combines a Python quantitative investment research engine with a React/TypeScript browser interface. The engine builds an investment universe, screens securities, estimates returns and risk, optimises portfolios, generates proposed trade tickets, and exports reports.
 
-> **Important:** The graphical interface is currently a standalone prototype. Its pipeline animation is simulated and **does not execute the Python models**. Run the quantitative engine separately. Proposed trades are not actual executions.
+> **Important:** GUI is currently a prototype. **does not execute the Python models**
 
 ## Contents
 
@@ -64,7 +64,6 @@ git clone https://github.com/modify0modify/esf-quant-gui.git
 cd esf-quant-gui
 ```
 
-If the repository is private, authenticate with a GitHub account that has access.
 
 ### 2. Install the frontend
 
@@ -386,10 +385,4 @@ Review any committed datasets and reports for sensitive information. Python depe
 
 ## Additional documentation
 
-See [`Guide 1.docx`](Guide%201.docx) for accompanying project documentation.
-
-## Disclaimer and licensing
-
-This project is intended for research and education. It does not provide personalised investment advice. Estimated returns, risk measures, and simulations are uncertain and do not guarantee future performance. Independently verify all data, assumptions, and proposed transactions before making financial decisions.
-
-No root-level software licence was observed in the inspected repository. Do not assume reuse or redistribution rights without permission from the copyright holder.
+There is none.
