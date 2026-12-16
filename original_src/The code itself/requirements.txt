@@ -1,7 +1,0 @@
-numpy
-pandas
-scipy
-yfinance
-openpyxl
-matplotlib
-arch
