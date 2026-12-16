@@ -10,6 +10,7 @@ import Risk from './pages/Risk'
 import Monitor from './pages/Monitor'
 import Configuration from './pages/Configuration'
 import { D } from './data'
+import ErrorBoundary from './components/ErrorBoundary'
 
 export type RunState = { active: boolean; stage: number; progress: number; done: boolean; startedAt: number | null }
 export type Ctx = {
@@ -80,16 +81,24 @@ export default function App() {
 
   return (
     <>
-      <Shell route={route} onNavigate={navigate} running={run.active} onRun={startRun} alerts={alerts}>
-        {route === 'overview' && <Overview ctx={ctx} />}
-        {route === 'pipeline' && <Pipeline ctx={ctx} />}
-        {route === 'universe' && <Universe ctx={ctx} />}
-        {route === 'portfolio' && <Portfolio ctx={ctx} />}
-        {route === 'tickets' && <Tickets ctx={ctx} />}
-        {route === 'risk' && <Risk ctx={ctx} />}
-        {route === 'monitor' && <Monitor ctx={ctx} />}
-        {route === 'config' && <Configuration ctx={ctx} />}
-      </Shell>
+      <Shell
+  route={route}
+  onNavigate={navigate}
+  running={run.active}
+  onRun={startRun}
+  alerts={alerts}
+>
+  <ErrorBoundary key={route} page={route}>
+    {route === 'overview' && <Overview ctx={ctx} />}
+    {route === 'pipeline' && <Pipeline ctx={ctx} />}
+    {route === 'universe' && <Universe ctx={ctx} />}
+    {route === 'portfolio' && <Portfolio ctx={ctx} />}
+    {route === 'tickets' && <Tickets ctx={ctx} />}
+    {route === 'risk' && <Risk ctx={ctx} />}
+    {route === 'monitor' && <Monitor ctx={ctx} />}
+    {route === 'config' && <Configuration ctx={ctx} />}
+  </ErrorBoundary>
+</Shell>
       <Toasts items={toasts} onDismiss={(id) => setToasts((t) => t.filter((x) => x.id !== id))} />
     </>
   )
