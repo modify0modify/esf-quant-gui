@@ -339,7 +339,7 @@ python run_all.py --no-charts
 
 ### GUI does not show newly generated Python results
 
-This is expected in the current prototype: the two components are not automatically integrated.
+This is a prototype, more user friendly features will be added later.
 
 ## Development and limitations
 
@@ -351,20 +351,6 @@ Edit `esf-quant-ui/src/`, use `npm run dev` for local development, and run `npm 
 
 Modules separate data acquisition, screening, estimation, optimisation, risk, monitoring, tickets, and plotting. When changing models, document assumptions, test numerical stability, and verify generated outputs.
 
-### Recommended repository hygiene
-
-Add a `.gitignore` for generated directories and secrets, for example:
-
-```gitignore
-node_modules/
-dist/
-.venv/
-__pycache__/
-*.pyc
-.env
-.env.local
-```
-
 Review any committed datasets and reports for sensitive information. Python dependencies are currently unpinned in `requirements.txt`, so exact environment reproducibility is not guaranteed.
 
 ### Known limitations
@@ -374,14 +360,6 @@ Review any committed datasets and reports for sensitive information. Python depe
 - Market data and model assumptions can materially affect results.
 - Optimisation may be infeasible for some constraints or shortlists.
 - The project is not a verified production brokerage or automated trade execution system.
-
-### Suggested roadmap (not implemented)
-
-1. Introduce a Python API layer and connect GUI controls to real execution.
-2. Stream pipeline progress, errors, and generated results to the frontend.
-3. Persist and validate editable configuration.
-4. Add automated tests, CI, dependency pinning, and deployment documentation.
-5. Introduce authentication and security controls before exposing sensitive data.
 
 ## Additional documentation
 
