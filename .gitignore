@@ -1,0 +1,27 @@
+# Playwright
+playwright-report/
+test-results/
+playwright/.cache/
+playwright/.auth/
+# Node.js
+node_modules/
+dist/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Generated quantitative data
+/The code itself/data/cache/
+/The code itself/outputs/
+
+# Playwright
+playwright-report/
+test-results/
+playwright/.cache/
+playwright/.auth/
+
+# Environment variables
+.env
+.env.local
