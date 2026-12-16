@@ -154,18 +154,46 @@ export function useSort<T>(rows: T[], initial: SortState = null) {
     setSort((s) => (s?.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'desc' }))
   return { sorted, sort, toggle }
 }
-
-export function Th({ children, k, sort, onSort, num: isNum, width }: {
-  children: ReactNode; k?: string; sort?: SortState; onSort?: (k: string) => void; num?: boolean; width?: number
+export function Th({
+  children,
+  k,
+  sort,
+  onSort,
+  num: isNum,
+  width,
+}: {
+  children: ReactNode
+  k?: string
+  sort?: SortState
+  onSort?: (k: string) => void
+  num?: boolean
+  width?: number
 }) {
-  const active = sort?.key === k
+  const direction =
+    k && sort && sort.key === k ? sort.dir : undefined
+
   return (
-    <th className={isNum ? 'is-num' : ''} style={width ? { width } : undefined}
-      aria-sort={active ? (sort!.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
+    <th
+      className={isNum ? 'is-num' : ''}
+      style={width ? { width } : undefined}
+      aria-sort={
+        direction === 'asc'
+          ? 'ascending'
+          : direction === 'desc'
+            ? 'descending'
+            : undefined
+      }
+    >
       {k && onSort ? (
         <button onClick={() => onSort(k)}>
           {children}
-          <span className="th-sort">{active ? (sort!.dir === 'asc' ? '▲' : '▼') : ''}</span>
+          <span className="th-sort">
+            {direction === 'asc'
+              ? '▲'
+              : direction === 'desc'
+                ? '▼'
+                : ''}
+          </span>
         </button>
       ) : (
         children
