@@ -25,8 +25,6 @@ ESF Quant combines a Python quantitative investment research engine with a React
 - [Generated outputs](#generated-outputs)
 - [Project structure](#project-structure)
 - [Troubleshooting](#troubleshooting)
-- [Development and limitations](#development-and-limitations)
-- [Disclaimer and licensing](#disclaimer-and-licensing)
 
 ## Features
 
@@ -341,8 +339,6 @@ python run_all.py --no-charts
 
 This is a prototype, more user friendly features will be added later.
 
-## Development and limitations
-
 ### Frontend
 
 Edit `esf-quant-ui/src/`, use `npm run dev` for local development, and run `npm run build` to validate compilation.
@@ -359,7 +355,7 @@ Review any committed datasets and reports for sensitive information. Python depe
 - GUI configuration is not synchronised with `config.py`.
 - Market data and model assumptions can materially affect results.
 - Optimisation may be infeasible for some constraints or shortlists.
-- The project is not a verified production brokerage or automated trade execution system.
+
 
 ## Additional documentation
 
