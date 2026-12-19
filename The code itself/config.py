@@ -125,3 +125,68 @@ CORE_STOCKS = ["MSFT", "CSCO", "TXN", "ADP", "ACN", "IBM", "JNJ", "ABT", "MDT", 
                "PEP", "CL", "KMB", "GIS", "HSY", "HD", "LOW", "COST", "TGT", "NKE", "MCD",
                "SBUX", "LIN", "APD", "SHW", "UNP", "MMC", "AON", "TRV", "CB", "BLK",
                "AEP", "XEL", "ED", "WEC", "DTE", "ES", "MRK", "AMGN"]
+
+# ---------------- Configuration overrides ----------------
+# The Configuration workspace writes user-edited parameters to data/config_overrides.json.
+# They are applied here at import so the CLI, the API and the monitor all see the same
+# values. Keys are the interface's flat setting keys (see settings.py for metadata).
+OVERRIDES_PATH = DATA_DIR / "config_overrides.json"
+
+
+def _apply_overrides():
+    import json
+    if not OVERRIDES_PATH.exists():
+        return
+    try:
+        ov = json.loads(OVERRIDES_PATH.read_text(encoding="utf-8"))
+    except Exception as e:  # corrupted file: keep shipped defaults, report in server log
+        print(f"config_overrides.json ignored ({e})")
+        return
+    g = globals()
+    scalars = ["CAPITAL", "START_DATE", "END_DATE", "HORIZON_DAYS", "DRIFT_BAND", "OPT_TOL",
+               "BETA_LO", "BETA_HI", "BETA_TARGET", "MIN_N", "MAX_N", "MIN_W", "RF", "ERP",
+               "DEF_PREMIUM", "W_CAPM", "MOM_TILT", "PRICE_HISTORY", "EST_WINDOW", "CACHE_HOURS",
+               "INFO_SLEEP", "MAX_FUNDAMENTAL_FETCH", "MIN_COVERAGE", "MAX_KURT", "MIN_ROE_CORE",
+               "MAX_DE", "MIN_YIELD_CORE", "MAX_PAYOUT", "STABILITY_DRAWS", "STABILITY_NOISE",
+               "MC_PATHS", "T_DOF", "SEED", "CVAR_ALPHA", "PT_LAMBDA", "GARCH_SPIKE",
+               "EWMA_LAMBDA", "SMA_DAYS", "STRICT_PLATFORM"]
+    for k in scalars:
+        if k in ov:
+            g[k] = ov[k]
+    for key, (d, k) in {"SLEEVE_DEF": ("SLEEVE_TARGET", "defensive"), "SLEEVE_CORE": ("SLEEVE_TARGET", "core"),
+                        "SLEEVE_THEME": ("SLEEVE_TARGET", "thematic")}.items():
+        if key in ov:
+            g[d][k] = float(ov[key])
+    maxw = {"MAX_W_DEF": ("defensive", "etf"), "MAX_W_CORE_ETF": ("core", "etf"),
+            "MAX_W_CORE_STK": ("core", "stock"), "MAX_W_THEME_ETF": ("thematic", "etf"),
+            "MAX_W_THEME_STK": ("thematic", "stock")}
+    for key, kk in maxw.items():
+        if key in ov:
+            MAX_W[kk] = float(ov[key])
+    volcap = {"VOL_CAP_DEF": ("defensive", "etf"), "VOL_CAP_CORE_ETF": ("core", "etf"),
+              "VOL_CAP_CORE_STK": ("core", "stock"), "VOL_CAP_THEME_ETF": ("thematic", "etf"),
+              "VOL_CAP_THEME_STK": ("thematic", "stock")}
+    for key, kk in volcap.items():
+        if key in ov:
+            VOL_CAP[kk] = float(ov[key])
+    short = {"SHORTLIST_DEF": ("defensive", "etf"), "SHORTLIST_CORE_ETF": ("core", "etf"),
+             "SHORTLIST_CORE_STK": ("core", "stock"), "SHORTLIST_THEME_ETF": ("thematic", "etf"),
+             "SHORTLIST_THEME_STK": ("thematic", "stock")}
+    for key, kk in short.items():
+        if key in ov:
+            SHORTLIST_K[kk] = int(ov[key])
+    for key, s in {"DEDUP_DEF": "defensive", "DEDUP_CORE": "core", "DEDUP_THEME": "thematic"}.items():
+        if key in ov:
+            DEDUP_RHO[s] = float(ov[key])
+    if "MIN_ADV_STK" in ov:
+        MIN_ADV["stock"] = float(ov["MIN_ADV_STK"])
+    if "MIN_ADV_ETF" in ov:
+        MIN_ADV["etf"] = float(ov["MIN_ADV_ETF"])
+    if "BLOCKED" in ov:
+        items = ov["BLOCKED"]
+        if isinstance(items, str):
+            items = [x.strip().upper() for x in items.split(",") if x.strip()]
+        g["BLOCKED"] = set(items)
+
+
+_apply_overrides()

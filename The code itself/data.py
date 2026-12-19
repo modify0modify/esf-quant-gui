@@ -111,30 +111,15 @@ def download_prices(tickers, force=False, cache_name="prices"):
 
 
 # ---------------------------------------------------------------- fundamentals
-def fetch_info(tickers, force=False):
-    import yfinance as yf
-    C.CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    path = C.CACHE_DIR / "info.json"
-    cache = json.loads(path.read_text()) if path.exists() else {}
-    now = time.time()
-    todo = [t for t in tickers
-            if force or t not in cache or now - cache[t].get("_ts", 0) > C.INFO_TTL_DAYS * 86400]
-    for i, t in enumerate(todo):
-        try:
-            info = yf.Ticker(t).info or {}
-        except Exception:
-            info = {}
-        if info:
-            rec = {k: info.get(k) for k in INFO_FIELDS}
-            rec["_ts"] = now
-            cache[t] = rec
-        if i % 20 == 0:
-            print(f"  fundamentals {i}/{len(todo)}")
-            path.write_text(json.dumps(cache))
-        time.sleep(C.INFO_SLEEP)
-    path.write_text(json.dumps(cache))
-    raw = pd.DataFrame({t: cache[t] for t in tickers if t in cache}).T
-    return _normalise(raw.reindex(tickers))
+def fetch_info(tickers, force=False, universe=None, prices=None):
+    """Normalised fundamentals for `tickers`.
+
+    Delegates to the fundamentals layer (Yahoo Finance info via yfinance, with SEC EDGAR
+    XBRL companyfacts as fallback when Yahoo's quoteSummary endpoint is unavailable).
+    The result keeps the original column set and adds `source` and `as_of`.
+    """
+    import fundamentals
+    return fundamentals.fetch(list(tickers), universe=universe, prices=prices, force=force)
 
 
 def _normalise(raw):

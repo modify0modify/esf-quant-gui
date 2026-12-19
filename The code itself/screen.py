@@ -143,7 +143,7 @@ def run_screen(universe, close, volume, refresh=False):
     stk = stk.sort_values(["c", "adv"], ascending=False)
     fetch = etfs + list(stk.index[:C.MAX_FUNDAMENTAL_FETCH])
     print(f"  fetching fundamentals for {len(fetch)} tickers (cached after the first run)")
-    info = data.fetch_info(fetch, force=refresh)
+    info = data.fetch_info(fetch, force=refresh, universe=u.reset_index(), prices=u["last_price"])
     u = u.join(info)
     flag(okA & (u.kind == "stock") & ~u.index.isin(fetch), "not fetched (beyond limit)")
 
