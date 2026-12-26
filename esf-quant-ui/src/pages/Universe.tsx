@@ -68,7 +68,7 @@ export default function Universe({ ctx }: { ctx: Ctx }) {
           tabs={[
             { value: 'gates', label: 'Gate report', count: D.gateReport.length },
             { value: 'shortlist', label: 'Shortlist', count: D.shortlist.length },
-            { value: 'universe', label: 'Universe lists', count: 120 },
+            { value: 'universe', label: 'Universe lists', count: D.gateReport.length },
           ]}
         />
       </div>
@@ -255,8 +255,9 @@ export default function Universe({ ctx }: { ctx: Ctx }) {
 }
 
 function Detail({ r, compact }: { r: any; compact?: boolean }) {
+  const sl = (D.shortlist as any[]).find((s) => s.ticker === r.ticker)
   const rows: [string, any][] = [
-    ['Rank in group', r.shortlisted ? `${r.rank ?? '—'}` : '—'],
+    ['Rank in group', sl ? `${sl.rank}/${sl.groupSize}` : '—'],
     ['Median ADV (60d)', vol(r.adv)],
     ['Annualised vol', pct(r.annVol, 1)],
     ['Excess kurtosis', num(r.kurt, 1)],
@@ -271,6 +272,9 @@ function Detail({ r, compact }: { r: any; compact?: boolean }) {
     ['Expense ratio', r.expense === null ? '—' : pct(r.expense, 2)],
     ['Payout ratio', r.payout === null ? '—' : pct(r.payout, 1)],
     ['Data coverage', pct(r.coverage, 1)],
+    ['Fundamentals source', r.fundamentalSource || '—'],
+    ['Fundamentals as of', r.fundamentalAsOf || '—'],
+    ['Gate summary', sl?.gateSummary || '—'],
   ]
   return (
     <div style={{ padding: compact ? '12px 14px' : 0 }}>
@@ -298,6 +302,7 @@ function UniverseLists() {
     ['Core ETFs', u.coreEtf],
     ['Thematic ETFs', u.thematicEtf],
     ['Thematic stocks', u.thematicStock],
+    ['Core stocks', u.coreStock ?? []],
     ['Excluded industry keywords', u.excludeKeywords],
     ['Blacklisted tickers', u.blacklist],
   ]

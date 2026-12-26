@@ -1,13 +1,26 @@
 import { useState } from 'react'
 import type { Ctx } from '../App'
 import { D } from '../data'
-import { Panel, Kpi, Seg, Chip } from '../components/ui'
+import { Panel, Kpi, Seg, Chip, Empty } from '../components/ui'
 import { NavChart, SleeveStrip, SLEEVE_COLOR, SLEEVE_LABEL } from '../components/charts'
 import { money, pct, signedPct, signedMoney, timestamp, duration, num } from '../lib/format'
 
 export default function Overview({ ctx }: { ctx: Ctx }) {
   const [range, setRange] = useState<'5' | '10' | '34'>('34')
   const m = D.monitor
+  if (!m) {
+    return (
+      <div className="view">
+        <Panel title="Portfolio value">
+          <Empty
+            title="Monitor data unavailable"
+            body={D.monitorError || 'The monitor has not produced a snapshot yet. Open the Daily monitor workspace and refresh.'}
+            action={<button className="btn btn--sm" onClick={() => ctx.navigate('monitor')}>Open monitor</button>}
+          />
+        </Panel>
+      </div>
+    )
+  }
   const chosen = D.comparison[0]
   const nav = D.navSeries
   const total = m.value + m.cash
@@ -56,8 +69,8 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
             <Kpi k="Expected return" v={pct(chosen.mu, 2)} x="annualised μ" />
             <Kpi k="Volatility" v={pct(chosen.vol, 2)} x="annualised σ" />
             <Kpi k="Growth g" v={pct(chosen.g, 2)} x="μ − σ²/2" tone="pos" />
-            <Kpi k="Sharpe" v={num(chosen.sharpe, 2)} x={`RF ${pct(0.0435, 2)}`} />
-            <Kpi k="13-day CVaR95" v={money(chosen.cvar95)} x="Student-t, ν = 5" tone="neg" />
+            <Kpi k="Sharpe" v={num(chosen.sharpe, 2)} x={`RF ${pct(D.mandate.rf, 2)}`} />
+            <Kpi k={`${D.mandate.horizonDays}-day CVaR95`} v={money(chosen.cvar95)} x={`Student-t, ν = ${D.riskParams.tDof}`} tone="neg" />
           </div>
         </Panel>
 
@@ -94,7 +107,7 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
               <Metricish k="Positions" v={D.pipeline.positions} />
             </div>
             <div className="panel__note" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-              <span>Completed in {duration(D.pipeline.durationMs)} · tests 10/10 passed</span>
+              <span>Completed in {duration(D.pipeline.durationMs)} · last bar {D.meta.lastBar}</span>
               <button className="btn btn--sm" onClick={() => ctx.navigate('pipeline')}>View run</button>
             </div>
           </Panel>
@@ -135,7 +148,7 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
         </Panel>
 
         <Panel title="Largest positions" meta="by market value" flush note={
-          <button className="btn btn--sm" onClick={() => ctx.navigate('tickets')}>All 12 tickets</button>
+          <button className="btn btn--sm" onClick={() => ctx.navigate('tickets')}>All {D.tickets.length} tickets</button>
         }>
           <table className="dt dt--compact">
             <thead>

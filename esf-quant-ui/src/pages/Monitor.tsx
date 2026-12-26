@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { Ctx } from '../App'
+import { api } from '../data'
 import { D } from '../data'
 import { Panel, Chip, Seg, Kpi, Th, useSort, Search, Empty, Field } from '../components/ui'
 import { DriftChart, SLEEVE_COLOR, SLEEVE_LABEL, SleeveStrip } from '../components/charts'
@@ -11,16 +12,72 @@ export default function Monitor({ ctx }: { ctx: Ctx }) {
   const [q, setQ] = useState('')
   const [refreshing, setRefreshing] = useState(false)
   const [draft, setDraft] = useState<Record<string, number>>(
-    Object.fromEntries((D.monitor.holdings as any[]).map((h) => [h.ticker, h.shares])),
+    Object.fromEntries(((D.monitor?.holdings ?? []) as any[]).map((h) => [h.ticker, h.shares])),
   )
+  const [refreshError, setRefreshError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
 
   const rows = useMemo(() => {
-    let r = m.holdings as any[]
-    if (status !== 'all') r = r.filter((h) => h.status === status)
-    if (q.trim()) r = r.filter((h) => h.ticker.includes(q.trim().toUpperCase()))
+    let r = (D.monitor?.holdings ?? []) as any[]
+    if (status !== 'all') r = r.filter((h: any) => h.status === status)
+    if (q.trim()) r = r.filter((h: any) => h.ticker.includes(q.trim().toUpperCase()))
     return r
   }, [status, q])
   const { sorted, sort, toggle } = useSort(rows, { key: 'value', dir: 'desc' })
+
+  const refresh = async () => {
+    setRefreshing(true)
+    setRefreshError(null)
+    try {
+      const mon = await api('/monitor/refresh', { method: 'POST' })
+      await ctx.reload()
+      ctx.toast('Monitor refreshed', `Re-priced from the latest close (${mon.asOf}) · retrieved ${mon.retrievedAt}.`)
+    } catch (e: any) {
+      setRefreshError(e.message || String(e))
+      ctx.toast('Monitor refresh failed', e.message || String(e), 'warn')
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
+  const saveHoldings = async () => {
+    if (!m) return
+    setSaving(true)
+    try {
+      await api('/holdings', {
+        method: 'PUT',
+        body: JSON.stringify({ holdings: draft, cash: m.cash }),
+      })
+      ctx.toast('Holdings saved', 'Written to data/holdings.csv. The monitor is re-pricing now…')
+      await refresh()
+    } catch (e: any) {
+      ctx.toast('Save failed', e.message || String(e), 'warn')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (!m) {
+    return (
+      <div className="view">
+        <div className="view__lede">
+          <div>
+            <h2 className="view__heading">Daily monitor</h2>
+            <p className="view__desc">Re-prices the book from holdings and checks drift, beta and volatility spikes.</p>
+          </div>
+          <div className="row">
+            <button className="btn" onClick={refresh} disabled={refreshing}>{refreshing ? 'Refreshing…' : 'Refresh monitor'}</button>
+          </div>
+        </div>
+        <Panel title="Monitor" flush>
+          <Empty
+            title="No monitor snapshot"
+            body={D.monitorError || refreshError || 'The monitor has no data yet. Refresh to price the current holdings.'}
+          />
+        </Panel>
+      </div>
+    )
+  }
 
   const drift = (['defensive', 'core', 'thematic'] as const).map((k) => ({
     key: k,
@@ -29,15 +86,7 @@ export default function Monitor({ ctx }: { ctx: Ctx }) {
   }))
 
   const total = m.value + m.cash
-  const dirty = (D.monitor.holdings as any[]).some((h) => draft[h.ticker] !== h.shares)
-
-  const refresh = () => {
-    setRefreshing(true)
-    window.setTimeout(() => {
-      setRefreshing(false)
-      ctx.toast('Monitor refreshed', 'Simulated refresh — prices and GARCH forecasts would come from data.py on the real system.')
-    }, 900)
-  }
+  const dirty = (m.holdings as any[]).some((h: any) => draft[h.ticker] !== h.shares)
 
   return (
     <div className="view">
@@ -56,8 +105,8 @@ export default function Monitor({ ctx }: { ctx: Ctx }) {
       </div>
 
       <div className="grid grid--split">
-        <Panel title="Book" meta={`as of ${m.asOf}`} flush
-          note={<span>P&amp;L is measured against the {money(D.mandate.capital)} starting capital, not against the previous close.</span>}>
+        <Panel title="Book" meta={`as of ${m.asOf} · retrieved ${m.retrievedAt}`} flush
+          note={<span>P&amp;L is measured against the {money(D.mandate.capital)} starting capital, not against the previous close. Holdings source: <b style={{ fontWeight: 500 }}>{m.source}</b> · {m.priceSource}.</span>}>
           <div className="metrics">
             <div className="metric">
               <div className="metric__label lbl">Total value</div>
@@ -160,9 +209,9 @@ export default function Monitor({ ctx }: { ctx: Ctx }) {
           </Panel>
 
           <Panel title="Holdings file" meta="data/holdings.csv" flush
-            note={<span>Shares are the only editable field. Save writes to the local draft only — this prototype never touches the file.</span>}>
+            note={<span>Shares are the only editable field. Save writes data/holdings.csv on the backend (with the current cash balance) and re-prices the book.</span>}>
             <div style={{ padding: '12px 14px', display: 'grid', gap: 8, gridTemplateColumns: 'repeat(2, minmax(0,1fr))' }}>
-              {(D.monitor.holdings as any[]).map((h) => (
+              {(m.holdings as any[]).map((h) => (
                 <Field key={h.ticker} label={h.ticker} htmlFor={`sh-${h.ticker}`} unit="shares">
                   <input
                     id={`sh-${h.ticker}`}
@@ -180,12 +229,13 @@ export default function Monitor({ ctx }: { ctx: Ctx }) {
               <div className="panel__note" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
                 <span>Unsaved holdings changes.</span>
                 <div className="row" style={{ gap: 6 }}>
-                  <button className="btn btn--sm" onClick={() => setDraft(Object.fromEntries((D.monitor.holdings as any[]).map((h) => [h.ticker, h.shares])))}>Revert</button>
+                  <button className="btn btn--sm" onClick={() => setDraft(Object.fromEntries((m.holdings as any[]).map((h: any) => [h.ticker, h.shares])))}>Revert</button>
                   <button
                     className="btn btn--sm btn--primary"
-                    onClick={() => ctx.toast('Saved', 'Holdings draft saved locally. On the real system this writes data/holdings.csv.')}
+                    disabled={saving}
+                    onClick={saveHoldings}
                   >
-                    Save draft
+                    {saving ? 'Saving…' : 'Save holdings'}
                   </button>
                 </div>
               </div>

@@ -10,7 +10,7 @@ import csv, json, math, os, random, sys
 from datetime import date, timedelta
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "..", "src", "data", "demo.json")
+OUT = os.path.join(HERE, "..", "tests", "fixtures", "demo.json")
 DEFAULT_SRC = os.path.join(HERE, "..", "..", "The code itself", "outputs")
 SRC = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_SRC
 

@@ -2,8 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { dayMonth, money, num, pct } from '../lib/format'
 import { D } from '../data'
 
-const CAPITAL = D.mandate.capital
-
 /* Measure the container so charts render at real pixel size rather than being
    scaled viewBoxes (text stays at the size it was designed at). */
 export function useMeasure<T extends HTMLElement>() {
@@ -44,6 +42,7 @@ export function NavChart({
 }: { points: { date: string; value: number; bench: number }[]; height?: number; range?: number }) {
   const { ref, width } = useMeasure<HTMLDivElement>()
   const [hover, setHover] = useState<number | null>(null)
+  const CAPITAL = D.mandate.capital
   const data = useMemo(() => points.slice(Math.max(0, points.length - range)), [points, range])
   const m = { l: 48, r: 8, t: 10, b: 18 }
   const iw = Math.max(60, width - m.l - m.r)
@@ -205,7 +204,7 @@ export function HistChart({ hist, height = 196 }: { hist: any; height?: number }
 
   return (
     <div className="chartwrap" ref={ref}>
-      <svg className="chart" width={width} height={height} role="img" aria-label="Distribution of simulated 13-day portfolio value">
+      <svg className="chart" width={width} height={height} role="img" aria-label="Distribution of simulated terminal portfolio value">
         {[0, 0.5, 1].map((f) => (
           <line key={f} className="grid-line" x1={m.l} x2={m.l + iw} y1={m.t + ih * (1 - f)} y2={m.t + ih * (1 - f)} />
         ))}

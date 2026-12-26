@@ -5,3 +5,6 @@ yfinance
 openpyxl
 matplotlib
 arch
+fastapi
+uvicorn
+requests

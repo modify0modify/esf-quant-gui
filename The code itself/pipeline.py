@@ -15,15 +15,82 @@ STAGE_DEFS = [
     ("data", "Universe & prices"),
     ("screen", "Hard gates"),
     ("select", "Score & de-duplicate"),
-    ("estimate", "Estimate mu, Sigma, beta"),
+    ("estimate", "Estimate μ, Σ, β"),
     ("optimize", "Optimise portfolio"),
-    ("risk", "Risk & ruin"),
     ("tickets", "Trade tickets"),
+    ("risk", "Risk & ruin"),
 ]
 
 
 def _noop(*_a, **_k):
     pass
+
+
+OUT_STAGE = {
+    "gate_report.csv": "Screen", "shortlist.csv": "Selection", "mu_beta.csv": "Estimates",
+    "trade_tickets.csv": "Order list", "trade_log.csv": "Order list", "selection.csv": "Order list",
+    "holdings_template.csv": "Order list", "selection_cards.md": "Order list",
+    "comparison.csv": "Risk", "ruin_table.csv": "Risk", "historical_risk.csv": "Risk",
+    "theory_registry.csv": "Risk", "frontier.png": "Risk", "mc_distribution.png": "Risk",
+    "ruin.png": "Risk", "logit_illustration.png": "Illustration", "portfolio_workbook.xlsx": "Bundle",
+}
+
+
+def _outputs():
+    rows = []
+    if not C.OUT_DIR.exists():
+        return rows
+    for p in sorted(C.OUT_DIR.iterdir()):
+        if p.name.startswith(".") or p.name in ("api_snapshot.json",) or p.name.startswith("monitor_"):
+            continue
+        if p.suffix == ".csv":
+            try:
+                df = pd.read_csv(p, nrows=5)
+                n = sum(1 for _ in open(p, encoding="utf-8-sig")) - 1
+                shape = f"{max(n, 0)} rows · {len(df.columns)} cols"
+            except Exception:
+                shape = "csv"
+        elif p.suffix == ".xlsx":
+            try:
+                shape = f"{len(pd.ExcelFile(p).sheet_names)} sheets"
+            except Exception:
+                shape = "workbook"
+        elif p.suffix == ".md":
+            shape = "markdown"
+        elif p.suffix == ".png":
+            shape = "chart"
+        else:
+            shape = p.suffix.lstrip(".")
+        rows.append({"file": p.name, "shape": shape, "stage": OUT_STAGE.get(p.name, "Output")})
+    return rows
+
+
+def _preflight(res):
+    sc, close, shortlist, pool = res["sc"], res["close"], res["shortlist"], res["pool"]
+    gr = res["gate_report"]
+    sl_sum = sum(C.SLEEVE_TARGET.values())
+    stk_src = gr.loc[gr["kind"] == "stock", "source"].dropna() if "source" in gr.columns else pd.Series(dtype=object)
+    stk_src = stk_src[~stk_src.str.startswith("no ")]
+    fetched = int((gr["kind"] == "stock").sum())
+    with_src = int(gr.loc[gr["kind"] == "stock", "source"].notna().sum()) if "source" in gr.columns else 0
+    bets = pool.loc[shortlist, "beta"].dropna()
+    lo, hi = float(bets.min()) if len(bets) else np.nan, float(bets.max()) if len(bets) else np.nan
+    reach = bool(len(bets) and hi >= C.BETA_LO and lo <= C.BETA_HI)
+    held = list(res["w"].index)
+    return [
+        {"label": "Sleeve targets sum to 1.00", "ok": abs(sl_sum - 1) < 1e-9,
+         "detail": " + ".join(f"{v:.2f}" for v in C.SLEEVE_TARGET.values())},
+        {"label": "MIN_N × MIN_W ≤ 100%", "ok": C.MIN_N * C.MIN_W <= 1,
+         "detail": f"{C.MIN_N} × {C.MIN_W:.0%} = {C.MIN_N * C.MIN_W:.0%}"},
+        {"label": "Beta band reachable", "ok": reach,
+         "detail": f"Shortlist betas span {lo:.2f} – {hi:.2f}" if len(bets) else "no shortlisted betas"},
+        {"label": "Estimation history", "ok": len(close) >= C.EST_WINDOW,
+         "detail": f"{len(close)} daily bars to {res['last_bar']} · needs {C.EST_WINDOW}"},
+        {"label": "Fundamental data coverage", "ok": with_src >= C.MIN_COVERAGE * fetched if fetched else False,
+         "detail": f"{with_src} of {fetched} stocks have fundamentals ({', '.join(sorted(set(stk_src))) or 'none'})"},
+        {"label": "Blacklist clear", "ok": not any(t in C.BLACKLIST for t in held),
+         "detail": f"{sum(1 for t in held if t in C.BLACKLIST)} blacklisted holdings"},
+    ]
 
 
 def execute(refresh=False, no_charts=True, log=_noop, progress=_noop):
@@ -35,6 +102,14 @@ def execute(refresh=False, no_charts=True, log=_noop, progress=_noop):
     t_all = time.time()
     C.OUT_DIR.mkdir(parents=True, exist_ok=True)
     stages = []
+    lines = []
+    _emit = log
+
+    def real_log(msg):
+        lines.append(str(msg))
+        _emit(msg)
+
+    log = real_log
 
     def done(i, detail, t0):
         stages.append(dict(id=i + 1, key=STAGE_DEFS[i][0], label=STAGE_DEFS[i][1],
@@ -169,15 +244,28 @@ def execute(refresh=False, no_charts=True, log=_noop, progress=_noop):
         "Theory": pd.DataFrame(T.REGISTRY, columns=["formula", "source", "where", "role"])})
     done(6, f"{C.MC_PATHS:,} paths · t({C.T_DOF}) · CVaR ${ev['CVaR95_$']:,.0f}", t0)
 
-    return dict(
+    out = dict(
         started=t_all, durationMs=int((time.time() - t_all) * 1000),
         universe=uni, close=close, volume=volume, last_bar=last_bar,
         sc=sc, pool=pool, shortlist=shortlist, gate_report=sc["gate_report"],
         names=names, rets=rets, Sigma=Sigma, delta=delta, beta=beta, mu=mu, meta=meta,
         opt=res, w=w, prices=prices, shares=shares, real=real, loo=loo, table=table,
         comp=comp, evals=evals, ruin=ruin, hist=hist, frontier=fr, port_rets=port_rets,
-        stages=stages,
+        stages=stages, log=lines, refresh=refresh,
     )
+    srcs = sc["gate_report"]["source"].dropna() if "source" in sc["gate_report"].columns else pd.Series(dtype=object)
+    asof = sc["gate_report"]["as_of"].dropna() if "as_of" in sc["gate_report"].columns else pd.Series(dtype=object)
+    real_src = sorted({s for s in srcs if not str(s).startswith("no ")})
+    out["info_stats"] = {
+        "source": " + ".join(real_src) or "unavailable",
+        "as_of": str(asof.max()) if len(asof) else None,
+        "tickers": int(sc["gate_report"]["source"].notna().sum()) if "source" in sc["gate_report"].columns else 0,
+    }
+    out["finishedAt"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+    out["finishedTs"] = time.time()
+    out["outputs"] = _outputs()
+    out["preflight"] = _preflight(out)
+    return out
 
 
 def console_summary(res, log=print):

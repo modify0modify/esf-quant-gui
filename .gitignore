@@ -25,3 +25,12 @@ playwright/.auth/
 # Environment variables
 .env
 .env.local
+
+# Local configuration written from the interface (user-specific state)
+/The code itself/data/config_overrides.json
+/The code itself/data/config_log.json
+/The code itself/data/backups/
+/The code itself/data/cache/
+
+# TypeScript build info
+*.tsbuildinfo

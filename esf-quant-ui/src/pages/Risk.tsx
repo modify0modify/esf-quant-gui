@@ -8,6 +8,7 @@ import { money, num, pct } from '../lib/format'
 export default function Risk({ ctx }: { ctx: Ctx }) {
   const [markers, setMarkers] = useState<'both' | 'var' | 'off'>('both')
   const active = D.comparison.find((c: any) => c.name === ctx.objective) ?? D.comparison[0]
+  const hist = (D.mcHists && D.mcHists[active.name]) || D.mcHist
   const hr: Record<string, number> = {}
   D.historicalRisk.forEach((h: any) => { hr[h.key] = h.value })
   const hist13 = hr[`hist_${D.mandate.horizonDays}d_VaR95`]
@@ -36,7 +37,7 @@ export default function Risk({ ctx }: { ctx: Ctx }) {
       <div className="grid grid--split">
         <Panel
           title="Terminal wealth distribution"
-          meta={`${num(20000, 0)} paths · ν = ${5} · seed 42`}
+          meta={`${num(D.riskParams.paths, 0)} paths · ν = ${D.riskParams.tDof} · seed ${D.riskParams.seed}`}
           actions={
             <Seg
               value={markers} onChange={setMarkers} label="Markers"
@@ -46,7 +47,7 @@ export default function Risk({ ctx }: { ctx: Ctx }) {
           note={<span>Bars left of the VaR line are the 5% worst outcomes. Lognormal GBM is shown in the comparison table as a baseline; it understates the tail.</span>}
         >
           <div style={{ position: 'relative' }}>
-            <HistChart hist={D.mcHist} />
+            <HistChart hist={hist} />
             {markers === 'off' && (
               <div style={{ position: 'absolute', inset: 0, background: 'rgba(251,250,246,0.55)', pointerEvents: 'none' }} />
             )}
@@ -54,7 +55,7 @@ export default function Risk({ ctx }: { ctx: Ctx }) {
           <div className="legend" style={{ paddingBottom: 4 }}>
             <span className="legend__item"><i className="legend__swatch" style={{ background: 'var(--data-2)' }} />Simulated paths</span>
             <span className="legend__item"><i className="legend__swatch" style={{ background: 'var(--oxide)' }} />Worst 5%</span>
-            <span className="legend__item"><i className="legend__swatch legend__swatch--line" style={{ background: 'var(--ink)' }} />Mean {money(D.mcHist.mean)}</span>
+            <span className="legend__item"><i className="legend__swatch legend__swatch--line" style={{ background: 'var(--ink)' }} />Mean {money(hist.mean)}</span>
           </div>
         </Panel>
 
@@ -70,7 +71,7 @@ export default function Risk({ ctx }: { ctx: Ctx }) {
             </div>
             <div className="panel__note">
               <span>
-                Realised 13-day VaR over the trailing history is {pct(hist13, 2)} — ${money(hist13 * D.mandate.capital)} on current capital.
+                Realised {D.mandate.horizonDays}-day VaR over the trailing history is {pct(hist13, 2)} — ${money(hist13 * D.mandate.capital)} on current capital.
               </span>
             </div>
           </Panel>
@@ -94,7 +95,7 @@ export default function Risk({ ctx }: { ctx: Ctx }) {
       </div>
 
       <div className="grid grid--split-r" style={{ marginTop: 16 }}>
-        <Panel title="Ruin / floor breach" meta="4 floors · 3 methods" flush
+        <Panel title="Ruin / floor breach" meta={`${D.ruin.length} floors · 3 methods`} flush
           note={<span>The infinite-horizon bound ψ ≤ exp(−Rx) is closed form. The barrier formula is the finite-horizon approximation; the Monte Carlo column is the simulated minimum path.</span>}>
           <table className="dt dt--compact">
             <thead>

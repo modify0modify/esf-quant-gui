@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { Ctx } from '../App'
-import { D } from '../data'
+import { D, api } from '../data'
 import { Panel, Chip, Field, Disclosure, Kpi, Search } from '../components/ui'
 import { pct, num, money, timestamp } from '../lib/format'
 
@@ -46,10 +46,8 @@ export default function Configuration({ ctx }: { ctx: Ctx }) {
   const initial = useMemo(() => asDraft(groups), [groups])
   const [draft, setDraft] = useState<Record<string, any>>(initial)
   const [open, setOpen] = useState<string[]>(['mandate'])
-  const [log, setLog] = useState([
-    { date: '2026-12-14', who: 'owner', setting: 'RF', from: '0.0430', to: '0.0435', reason: 'Quarterly T-bill refresh', tests: 'pass' },
-    { date: '2026-12-14', who: 'owner', setting: 'CAPITAL', from: '100,000', to: '100,000', reason: 'Window opened at par', tests: 'pass' },
-  ])
+  const [log, setLog] = useState<any[]>(() => D.configLog ?? [])
+  const [saving, setSaving] = useState(false)
   const [q, setQ] = useState('')
 
   const changed = Object.keys(draft).filter((k) => draft[k] !== initial[k])
@@ -92,19 +90,41 @@ export default function Configuration({ ctx }: { ctx: Ctx }) {
     return items
   }, [groups, q])
 
-  const save = () => {
-    const entries = changed.map((path) => {
+  const save = async () => {
+    const changes: Record<string, any> = {}
+    changed.forEach((path) => {
       const [g, k] = path.split('.')
       const s = groups[g].find((x) => x.key === k)!
-      const fmt = (v: any) =>
-        s.type === 'pct' ? `${Number(v).toFixed(2)}%` : s.type === 'money' ? money(Number(v)) : String(v)
-      return {
-        date: D.monitor.asOf, who: 'you', setting: k,
-        from: fmt(initial[path]), to: fmt(draft[path]), reason: 'Edited in the interface', tests: 'not run',
-      }
+      const v = draft[path]
+      if (s.type === 'pct') changes[k] = Number(v) / 100
+      else if (s.type === 'int') changes[k] = Math.round(Number(v))
+      else if (s.type === 'money' || s.type === 'dec') changes[k] = Number(v)
+      else changes[k] = v
     })
-    setLog((l) => [...entries, ...l])
-    ctx.toast('Config saved', `${entries.length} setting${entries.length > 1 ? 's' : ''} written to the local draft and added to the change log. Tests: not run — rerun them before rebuilding.`)
+    setSaving(true)
+    try {
+      await api('/config', { method: 'PUT', body: JSON.stringify({ changes }) })
+      ctx.toast(
+        'Config saved',
+        `${changed.length} setting${changed.length > 1 ? 's' : ''} written to data/config_overrides.json. Rerun the pipeline to apply them to results.`,
+      )
+      await ctx.reload()
+    } catch (e: any) {
+      const errs = e.body && typeof e.body === 'object' ? e.body.errors : null
+      const detail = errs ? Object.values(errs).join(' ') : e.message || String(e)
+      ctx.toast('Config rejected', detail, 'warn')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const backup = async () => {
+    try {
+      const r = await api('/config/backup', { method: 'POST' })
+      ctx.toast('Backup written', `Saved a copy of config.py to data/backups/${r.file}.`)
+    } catch (e: any) {
+      ctx.toast('Backup failed', e.message || String(e), 'warn')
+    }
   }
 
   return (
@@ -119,11 +139,8 @@ export default function Configuration({ ctx }: { ctx: Ctx }) {
         </div>
         <div className="row">
           <Search value={q} onChange={setQ} placeholder="Find a setting" />
-          <button
-            className="btn"
-            onClick={() => ctx.toast('Backup', `config_backup_${D.monitor.asOf}.bak created in the local draft — a .bak copy never re-imports.`)}
-          >
-            Back up first
+          <button className="btn" onClick={backup}>
+            Back up config.py
           </button>
         </div>
       </div>
@@ -220,8 +237,8 @@ export default function Configuration({ ctx }: { ctx: Ctx }) {
           <span className="tick" style={{ color: '#cfd3cb' }}>{changed.map((c) => c.split('.')[1]).join(' · ')}</span>
           <span style={{ marginLeft: 'auto' }} />
           <button className="btn btn--sm" onClick={() => setDraft(initial)}>Discard</button>
-          <button className="btn btn--sm btn--primary" onClick={save} disabled={Object.keys(errors).length > 0}>
-            {Object.keys(errors).length ? 'Fix constraints first' : 'Save changes'}
+          <button className="btn btn--sm btn--primary" onClick={save} disabled={Object.keys(errors).length > 0 || saving}>
+            {Object.keys(errors).length ? 'Fix constraints first' : saving ? 'Saving…' : 'Save changes'}
           </button>
         </div>
       )}

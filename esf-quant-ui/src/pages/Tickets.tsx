@@ -54,7 +54,7 @@ export default function Tickets({ ctx }: { ctx: Ctx }) {
               const next: Record<string, boolean> = {}
               ;(D.tickets as any[]).forEach((t) => { next[t.ticker] = true })
               setFilled(next)
-              ctx.toast('Logged', 'All tickets marked as filled in this prototype only — no orders were sent anywhere.')
+              ctx.toast('Marked locally', 'All tickets marked filled for this session only — no orders were sent anywhere.')
             }}
           >
             Mark all filled
@@ -131,7 +131,7 @@ export default function Tickets({ ctx }: { ctx: Ctx }) {
                             checked={!!filled[t.ticker]}
                             onChange={(e) => {
                               setFilled((f) => ({ ...f, [t.ticker]: e.target.checked }))
-                              if (e.target.checked) ctx.toast('Logged', `${t.ticker} marked filled — prototype state only.`)
+                              if (e.target.checked) ctx.toast('Marked locally', `${t.ticker} marked filled in this session — not an execution record.`)
                             }}
                             aria-label={`Mark ${t.ticker} filled`}
                           />
@@ -158,7 +158,7 @@ export default function Tickets({ ctx }: { ctx: Ctx }) {
           </Panel>
 
           <Panel title="Trade log" meta="trade_log.csv" flush
-            note={<span>The log is append-only. Every change to a ticket is recorded with its date, side, shares and status.</span>}>
+            note={<span>Planned orders written by the last pipeline run (trade_log.csv, status PLANNED). Filled marks here are session state only — nothing is routed to a broker.</span>}>
             <table className="dt dt--compact">
               <thead><tr><th>Date</th><th>Ticker</th><th>Side</th><th className="is-num">Shares</th><th>Status</th></tr></thead>
               <tbody>
@@ -213,7 +213,7 @@ export default function Tickets({ ctx }: { ctx: Ctx }) {
                   className="btn btn--primary"
                   onClick={() => {
                     setFilled((f) => ({ ...f, [open.ticker]: !f[open.ticker] }))
-                    ctx.toast('Logged', `${open.ticker} ${filled[open.ticker] ? 'reopened' : 'marked filled'} — prototype state only.`)
+                    ctx.toast('Marked locally', `${open.ticker} ${filled[open.ticker] ? 'reopened' : 'marked filled'} — session state only, not an execution record.`)
                   }}
                 >
                   {filled[open.ticker] ? 'Reopen ticket' : 'Mark filled'}

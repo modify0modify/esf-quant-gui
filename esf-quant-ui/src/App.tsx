@@ -9,17 +9,28 @@ import Tickets from './pages/Tickets'
 import Risk from './pages/Risk'
 import Monitor from './pages/Monitor'
 import Configuration from './pages/Configuration'
-import { D } from './data'
+import { D, api, loadData } from './data'
 import ErrorBoundary from './components/ErrorBoundary'
+import { duration } from './lib/format'
 
-export type RunState = { active: boolean; stage: number; progress: number; done: boolean; startedAt: number | null }
+export type RunState = {
+  active: boolean
+  stage: number
+  stageCount: number
+  progress: number
+  done: boolean
+  startedAt: number | null
+  error: string | null
+  log: string[]
+}
 export type Ctx = {
   navigate: (r: RouteId) => void
   toast: (tag: string, text: string, tone?: 'warn') => void
   run: RunState
-  startRun: () => void
+  startRun: (refresh?: boolean) => void
   objective: string
   setObjective: (o: string) => void
+  reload: () => Promise<void>
 }
 
 const routeFromHash = (): RouteId => {
@@ -29,10 +40,22 @@ const routeFromHash = (): RouteId => {
 
 export default function App() {
   const [route, setRoute] = useState<RouteId>(routeFromHash)
+  const [version, setVersion] = useState(0)
   const [toasts, setToasts] = useState<Toast[]>([])
-  const [objective, setObjective] = useState('CHOSEN (max growth g)')
-  const [run, setRun] = useState<RunState>({ active: false, stage: 0, progress: 0, done: true, startedAt: null })
-  const timers = useRef<number[]>([])
+  const [objective, setObjective] = useState<string>(() => D.comparison?.[0]?.name ?? 'CHOSEN (max growth g)')
+  const [run, setRun] = useState<RunState>({
+    active: false,
+    stage: D.pipeline?.stages?.length ?? 7,
+    stageCount: D.pipeline?.stages?.length ?? 7,
+    progress: 1,
+    done: true,
+    startedAt: null,
+    error: null,
+    log: D.pipeline?.log ?? [],
+  })
+  const pollRef = useRef<number | null>(null)
+  const objectiveRef = useRef(objective)
+  objectiveRef.current = objective
 
   const navigate = useCallback((r: RouteId) => {
     setRoute(r)
@@ -55,50 +78,97 @@ export default function App() {
     setToasts((t) => [...t.slice(-2), { id: Date.now() + Math.random(), tag, text, tone }])
   }, [])
 
-  const startRun = useCallback(() => {
-    timers.current.forEach(clearTimeout)
-    timers.current = []
-    navigate('pipeline')
-    setRun({ active: true, stage: 0, progress: 0, done: false, startedAt: Date.now() })
-    const stages = D.pipeline.stages.length
-    for (let i = 0; i < stages; i++) {
-      timers.current.push(
-        window.setTimeout(() => setRun((r) => (r.active ? { ...r, stage: i, progress: (i + 0.15) / stages } : r)), i * 520),
-      )
+  const reload = useCallback(async () => {
+    try {
+      await loadData()
+      if (!D.comparison?.some((c: any) => c.name === objectiveRef.current)) {
+        setObjective(D.comparison?.[0]?.name ?? 'CHOSEN (max growth g)')
+      }
+      setRun((r) => ({ ...r }))
+      setVersion((v) => v + 1)
+    } catch (e: any) {
+      toast('Reload failed', e.message || String(e), 'warn')
     }
-    timers.current.push(
-      window.setTimeout(() => {
-        setRun({ active: false, stage: stages, progress: 1, done: true, startedAt: Date.now() })
-        toast('Run complete', 'Simulated pipeline finished in 184 s. Interface only — no models executed.')
-      }, stages * 520 + 420),
-    )
-  }, [navigate, toast])
+  }, [toast])
 
-  useEffect(() => () => timers.current.forEach(clearTimeout), [])
+  const poll = useCallback(async () => {
+    try {
+      const st = await api('/status')
+      if (st.state === 'running') {
+        const stageCount = st.stageCount ?? 7
+        setRun((r) => ({
+          ...r, active: true, stage: st.stage ?? 0, stageCount,
+          progress: (st.stage ?? 0) / stageCount, log: st.log ?? [],
+        }))
+        pollRef.current = window.setTimeout(poll, 1200)
+        return
+      }
+      if (st.state === 'done') {
+        setRun((r) => ({
+          ...r, active: false, stage: st.stageCount ?? r.stageCount,
+          stageCount: st.stageCount ?? r.stageCount, progress: 1, done: true,
+          log: st.log ?? r.log, error: null,
+        }))
+        await reload()
+        toast('Run complete', `Pipeline finished in ${duration(st.durationMs ?? 0)}. Results reloaded from the backend.`)
+        return
+      }
+      if (st.state === 'error') {
+        setRun((r) => ({ ...r, active: false, done: false, error: st.error || 'Pipeline failed', log: st.log ?? r.log }))
+        toast('Pipeline failed', st.error || 'The pipeline run failed. See the pipeline console.', 'warn')
+        return
+      }
+      setRun((r) => ({ ...r, active: false }))
+    } catch (e: any) {
+      setRun((r) => ({ ...r, active: false, error: e.message || String(e) }))
+      toast('Backend unreachable', e.message || String(e), 'warn')
+    }
+  }, [reload, toast])
 
-  const ctx: Ctx = { navigate, toast, run, startRun, objective, setObjective }
-  const alerts = D.monitor.alerts.filter((a: any) => a.level === 'warn').length
+  const startRun = useCallback((refresh = false) => {
+    navigate('pipeline')
+    if (run.active) return
+    setRun({ active: true, stage: 0, stageCount: 7, progress: 0, done: false, startedAt: Date.now(), error: null, log: [] })
+    api('/pipeline/run', { method: 'POST', body: JSON.stringify({ refresh }) })
+      .then(() => { pollRef.current = window.setTimeout(poll, 600) })
+      .catch((e: any) => {
+        if (e.status === 409) {
+          pollRef.current = window.setTimeout(poll, 600)
+          return
+        }
+        setRun((r) => ({ ...r, active: false, error: e.message || String(e) }))
+        toast('Pipeline failed to start', e.message || String(e), 'warn')
+      })
+  }, [navigate, poll, run.active, toast])
+
+  useEffect(() => () => {
+    if (pollRef.current) window.clearTimeout(pollRef.current)
+  }, [])
+
+  const ctx: Ctx = { navigate, toast, run, startRun, objective, setObjective, reload }
+  const alerts = (D.monitor?.alerts ?? []).filter((a: any) => a.level === 'warn').length
 
   return (
     <>
       <Shell
-  route={route}
-  onNavigate={navigate}
-  running={run.active}
-  onRun={startRun}
-  alerts={alerts}
->
-  <ErrorBoundary key={route} page={route}>
-    {route === 'overview' && <Overview ctx={ctx} />}
-    {route === 'pipeline' && <Pipeline ctx={ctx} />}
-    {route === 'universe' && <Universe ctx={ctx} />}
-    {route === 'portfolio' && <Portfolio ctx={ctx} />}
-    {route === 'tickets' && <Tickets ctx={ctx} />}
-    {route === 'risk' && <Risk ctx={ctx} />}
-    {route === 'monitor' && <Monitor ctx={ctx} />}
-    {route === 'config' && <Configuration ctx={ctx} />}
-  </ErrorBoundary>
-</Shell>
+        route={route}
+        onNavigate={navigate}
+        running={run.active}
+        onRun={() => startRun(false)}
+        alerts={alerts}
+        runError={run.error}
+      >
+        <ErrorBoundary key={`${route}-${version}`} page={route}>
+          {route === 'overview' && <Overview ctx={ctx} />}
+          {route === 'pipeline' && <Pipeline ctx={ctx} />}
+          {route === 'universe' && <Universe ctx={ctx} />}
+          {route === 'portfolio' && <Portfolio ctx={ctx} />}
+          {route === 'tickets' && <Tickets ctx={ctx} />}
+          {route === 'risk' && <Risk ctx={ctx} />}
+          {route === 'monitor' && <Monitor ctx={ctx} />}
+          {route === 'config' && <Configuration ctx={ctx} />}
+        </ErrorBoundary>
+      </Shell>
       <Toasts items={toasts} onDismiss={(id) => setToasts((t) => t.filter((x) => x.id !== id))} />
     </>
   )

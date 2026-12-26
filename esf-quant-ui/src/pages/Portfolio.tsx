@@ -5,9 +5,8 @@ import { Panel, Seg, Chip, Th, useSort } from '../components/ui'
 import { FrontierChart, SleeveStrip, SLEEVE_COLOR, SLEEVE_LABEL, shortName } from '../components/charts'
 import { money, num, pct } from '../lib/format'
 
-const MAX_W: Record<string, number> = D.mandate.maxW
-
 export default function Portfolio({ ctx }: { ctx: Ctx }) {
+  const MAX_W: Record<string, number> = D.mandate.maxW
   const [sortKey, setSortKey] = useState<'weight' | 'beta' | 'vol'>('weight')
   const objective = ctx.objective
   const rows = useMemo(() => {
@@ -49,8 +48,8 @@ export default function Portfolio({ ctx }: { ctx: Ctx }) {
       <div className="grid grid--split">
         <Panel
           title="Efficient frontier"
-          meta="Σ = Ledoit-Wolf shrunk · 30 shortlisted names"
-          note={<span>15 solved frontier points. The active objective is filled; the other candidates are outlined. Axis scales are clipped to the relevant region.</span>}
+          meta={`Σ = Ledoit-Wolf shrunk · ${D.shortlist.length} shortlisted names`}
+          note={<span>{D.frontier.length} solved frontier points. The active objective is filled; the other candidates are outlined. Axis scales are clipped to the relevant region.</span>}
         >
           <FrontierChart
             frontier={D.frontier}
@@ -59,7 +58,7 @@ export default function Portfolio({ ctx }: { ctx: Ctx }) {
           />
         </Panel>
 
-        <Panel title="Objective comparison" meta="13-day horizon · Student-t ν 5" flush
+        <Panel title="Objective comparison" meta={`${D.mandate.horizonDays}-day horizon · Student-t ν ${D.riskParams.tDof}`} flush
           note={<span>PT certainty equivalent is a diagnostic for client suitability under prospect theory, not a target.</span>}>
           <table className="dt dt--compact">
             <thead>
@@ -130,12 +129,12 @@ export default function Portfolio({ ctx }: { ctx: Ctx }) {
 
         <Panel title="Constraint status" meta="post-trade" flush>
           <div className="alert-list">
-            <CheckRow ok label="Holdings count" value={`${rows.length}`} rule="12 – 18" />
-            <CheckRow ok label="Largest position" value={`${pct(Math.max(...rows.map((r: any) => r.actualW)), 2)}`} rule="≤ 25% core ETF cap" />
-            <CheckRow ok label="Smallest position" value={`${pct(Math.min(...rows.map((r: any) => r.actualW)), 2)}`} rule="≥ 2.00% floor" />
-            <CheckRow ok={active.beta >= D.mandate.betaLo && active.beta <= D.mandate.betaHi} label="Portfolio beta" value={num(active.beta, 3)} rule="0.50 – 0.65" />
-            <CheckRow ok label="Cash residual" value={money(cash)} rule="≤ 3% of capital" />
-            <CheckRow ok label="Blacklisted holdings" value="0" rule="none permitted" />
+            <CheckRow ok={rows.length >= D.mandate.minN && rows.length <= D.mandate.maxN} label="Holdings count" value={`${rows.length}`} rule={`${D.mandate.minN} – ${D.mandate.maxN}`} />
+            <CheckRow ok={rows.every((r: any) => r.actualW <= (MAX_W[`${r.sleeve}/${r.kind}`] ?? 1) + 1e-4)} label="Largest position" value={`${pct(Math.max(...rows.map((r: any) => r.actualW)), 2)}`} rule={`≤ ${pct(Math.max(...rows.map((r: any) => MAX_W[`${r.sleeve}/${r.kind}`] ?? 1)), 0)} cap`} />
+            <CheckRow ok={Math.min(...rows.map((r: any) => r.actualW)) >= D.mandate.minW - 1e-4} label="Smallest position" value={`${pct(Math.min(...rows.map((r: any) => r.actualW)), 2)}`} rule={`≥ ${pct(D.mandate.minW, 2)} floor`} />
+            <CheckRow ok={active.beta >= D.mandate.betaLo && active.beta <= D.mandate.betaHi} label="Portfolio beta" value={num(active.beta, 3)} rule={`${D.mandate.betaLo.toFixed(2)} – ${D.mandate.betaHi.toFixed(2)}`} />
+            <CheckRow ok={cash <= 0.03 * D.mandate.capital} label="Cash residual" value={money(cash)} rule="≤ 3% of capital" />
+            <CheckRow ok={!rows.some((r: any) => (D.universe.blacklist as string[]).includes(r.ticker))} label="Blacklisted holdings" value={String(rows.filter((r: any) => (D.universe.blacklist as string[]).includes(r.ticker)).length)} rule="none permitted" />
             {D.tickets.filter((t: any) => t.checks).map((t: any) => (
               <div className="alert alert--warn" key={t.ticker}>
                 <i className="alert__mark" />

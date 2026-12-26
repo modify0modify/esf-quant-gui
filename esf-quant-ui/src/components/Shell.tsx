@@ -1,6 +1,6 @@
 import { ReactNode } from 'react'
 import { D } from '../data'
-import { money, pct, signedPct } from '../lib/format'
+import { money, pct, signedPct, timestamp } from '../lib/format'
 import { Chip } from './ui'
 import { SLEEVE_COLOR, SLEEVE_LABEL } from './charts'
 
@@ -18,15 +18,20 @@ export const ROUTES: { id: RouteId; label: string; group: string; title: string;
   { id: 'config', label: 'Configuration', group: 'Configure', title: 'Configuration', crumb: 'Configure' },
 ]
 
-const NAV_COUNT: Partial<Record<RouteId, string>> = {
-  universe: '61/120',
-  portfolio: '12',
-  tickets: '12',
-  monitor: '3',
+function navCount(id: RouteId): string {
+  const p = D.pipeline
+  const m = D.monitor
+  switch (id) {
+    case 'universe': return p ? `${p.passedGates}/${p.candidates}` : ''
+    case 'portfolio': return p ? String(p.positions) : ''
+    case 'tickets': return D.tickets ? String(D.tickets.length) : ''
+    case 'monitor': return m ? String(m.alerts.filter((a: any) => a.level === 'warn').length) : ''
+    default: return ''
+  }
 }
 
 export function Shell({
-  route, onNavigate, children, running, onRun, alerts,
+  route, onNavigate, children, running, onRun, alerts, runError,
 }: {
   route: RouteId
   onNavigate: (r: RouteId) => void
@@ -34,11 +39,12 @@ export function Shell({
   running: boolean
   onRun: () => void
   alerts: number
+  runError?: string | null
 }) {
   const current = ROUTES.find((r) => r.id === route)!
   const groups = [...new Set(ROUTES.map((r) => r.group))]
   const targets = D.mandate.sleeveTarget as Record<string, number>
-  const actual = D.monitor.sleeveActual as Record<string, number>
+  const actual = (D.monitor?.sleeveActual ?? {}) as Record<string, number>
 
   return (
     <div className="app">
@@ -63,7 +69,7 @@ export function Shell({
                   onClick={() => onNavigate(r.id)}
                 >
                   <span>{r.label}</span>
-                  <span>{NAV_COUNT[r.id] ?? ''}</span>
+                  <span>{navCount(r.id)}</span>
                 </button>
               ))}
             </div>
@@ -83,7 +89,9 @@ export function Shell({
           <span className="head__crumb">{current.crumb} / {current.label}</span>
         </div>
         <div className="head__actions">
-          <Chip tone="warn" dot>Demonstration data</Chip>
+          {runError
+            ? <Chip tone="fail" dot>Last run failed</Chip>
+            : <Chip tone="live" dot>{D.meta.label}</Chip>}
           <button className="btn btn--primary" onClick={onRun} disabled={running}>
             {running ? 'Running…' : 'Run pipeline'}
           </button>
@@ -97,14 +105,15 @@ export function Shell({
             const a = actual[k] ?? 0
             const t = targets[k] ?? 0
             const drift = a - t
+            const place = Math.max(t, a)
             return (
               <button
                 key={k} className="sleeve" onClick={() => onNavigate('portfolio')}
                 title={`${SLEEVE_LABEL[k]}: ${pct(a, 2)} actual against ${pct(t, 0)} target. Drift ${signedPct(drift, 2)}.`}
               >
                 <span className="sleeve__bar">
-                  <span className="sleeve__fill" style={{ width: `${Math.min(100, (a / Math.max(t, a)) * 100)}%`, background: SLEEVE_COLOR[k] }} />
-                  <span className="sleeve__target" style={{ left: `${t / Math.max(t, a) * 100}%` }} />
+                  <span className="sleeve__fill" style={{ width: `${place > 0 ? Math.min(100, (a / place) * 100) : 0}%`, background: SLEEVE_COLOR[k] }} />
+                  <span className="sleeve__target" style={{ left: `${place > 0 ? (t / place) * 100 : 0}%` }} />
                 </span>
                 <span className="sleeve__name">{SLEEVE_LABEL[k]}</span>
                 <span className="sleeve__val">{pct(a, 1)}</span>
@@ -116,10 +125,10 @@ export function Shell({
           })}
         </div>
         <div className="band__tail">
-          <div className="band__stat"><span className="lbl">Beta</span><b>{D.monitor.beta.toFixed(2)}</b>
+          <div className="band__stat"><span className="lbl">Beta</span><b>{D.monitor ? D.monitor.beta.toFixed(2) : '—'}</b>
             <span className="lbl" style={{ letterSpacing: '0.04em' }}>{D.mandate.betaLo.toFixed(2)}–{D.mandate.betaHi.toFixed(2)}</span>
           </div>
-          <div className="band__stat"><span className="lbl">Cash</span><b>{money(D.monitor.cash, 0)}</b></div>
+          <div className="band__stat"><span className="lbl">Cash</span><b>{money(D.monitor?.cash ?? null, 0)}</b></div>
           <div className="band__stat"><span className="lbl">Alerts</span><b className={alerts ? 'neg' : ''}>{String(alerts).padStart(2, '0')}</b></div>
         </div>
       </div>
@@ -127,10 +136,10 @@ export function Shell({
       <main className="main" id="main">{children}</main>
 
       <footer className="foot">
-        <span><i className="foot__dot" />Demonstration data</span>
-        <span>One archived pipeline run · 14 Dec 2026</span>
-        <span className="foot__spacer">No backend · no live quotes · no order routing</span>
-        <span>Seed 42 · {D.mandate.tradingDays} trading days / yr</span>
+        <span><i className="foot__dot" />{D.meta.label}</span>
+        <span>Last bar {D.meta.lastBar} · retrieved {timestamp(D.meta.retrieval)}</span>
+        <span className="foot__spacer">{D.meta.priceProvider}</span>
+        <span>Seed {D.riskParams.seed} · {D.mandate.tradingDays} trading days / yr</span>
       </footer>
     </div>
   )
