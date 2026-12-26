@@ -106,7 +106,7 @@ export default function Configuration({ ctx }: { ctx: Ctx }) {
       await api('/config', { method: 'PUT', body: JSON.stringify({ changes }) })
       ctx.toast(
         'Config saved',
-        `${changed.length} setting${changed.length > 1 ? 's' : ''} written to data/config_overrides.json. Rerun the pipeline to apply them to results.`,
+        `${changed.length} setting${changed.length > 1 ? 's' : ''} written to config.py (backup saved in data/backups/). Rerun the pipeline to apply them to results.`,
       )
       await ctx.reload()
     } catch (e: any) {

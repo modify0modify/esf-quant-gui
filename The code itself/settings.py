@@ -1,10 +1,13 @@
 """Configuration metadata, current values, validation and persistence.
 
 The Configuration workspace edits the parameters declared in config.py. Values are
-read live from the config module (which already has any saved overrides applied),
-validated here, and saved to data/config_overrides.json with an append-only change
-log in data/config_log.json.
+read live from the config module, validated here, and written back into config.py
+itself (the single source of truth): the file's assignment statements for the
+changed parameters are rewritten in place, everything else in the file is left
+untouched. A timestamped backup of config.py is saved to data/backups/ before every
+write, and each change is appended to data/config_log.json.
 """
+import ast
 import datetime as dt
 import importlib
 import json
@@ -176,15 +179,6 @@ def validate(vals):
     return e
 
 
-def load_overrides():
-    if C.OVERRIDES_PATH.exists():
-        try:
-            return json.loads(C.OVERRIDES_PATH.read_text(encoding="utf-8"))
-        except Exception:
-            return {}
-    return {}
-
-
 def load_log():
     if LOG_PATH.exists():
         try:
@@ -194,8 +188,121 @@ def load_log():
     return []
 
 
+# ------------------------------------------------------------------ config.py patching
+def _desired(vals):
+    """Desired value for every config.py name controlled by SETTINGS (full mapping)."""
+    out = {}
+    for g, key, _l, _t, _u, _h, attr in SETTINGS:
+        v = vals[key]
+        if isinstance(attr, tuple):
+            name, sub = attr
+            node = out.get(name)
+            if node is None:
+                node = dict(getattr(C, name))
+                out[name] = node
+            if name == "SHORTLIST_K":
+                node[sub] = int(v)
+            else:
+                node[sub] = float(v)
+        elif attr == "BLOCKED":
+            if isinstance(v, (set, list, tuple)):
+                out[attr] = set(v)
+            else:
+                out[attr] = {x.strip().upper() for x in str(v).split(",") if x.strip()}
+        else:
+            out[attr] = v
+    return out
+
+
+def _literal(value):
+    if isinstance(value, bool):
+        return "True" if value else "False"
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, float):
+        return repr(value)
+    if isinstance(value, str):
+        return json.dumps(value, ensure_ascii=False)
+    if isinstance(value, set):
+        if not value:
+            return "set()"
+        return "{" + ", ".join(repr(x) for x in sorted(value)) + "}"
+    return repr(value)
+
+
+def _dict_literal(d, prefix_len):
+    """Multi-line dict literal with continuation lines aligned under the opening brace."""
+    items = []
+    for k, v in d.items():
+        ks = "(" + ", ".join(repr(x) for x in k) + ")" if isinstance(k, tuple) else repr(k)
+        items.append(f"{ks}: {_literal(v)}")
+    pad = " " * (prefix_len + 1)
+    lines = []
+    for i, it in enumerate(items):
+        lead = "{" if i == 0 else pad
+        end = "," if i < len(items) - 1 else "}"
+        lines.append(lead + it + end)
+    return "\n".join(lines)
+
+
+def _patch_config_py(desired, only):
+    """Rewrite the assignment statements touched by the changed parameters in config.py.
+
+    `desired` holds the full desired value for every controlled name; `only` is the set
+    of config names that changed. Statements are replaced only when they assign one of
+    those names (a dict is rewritten with its complete desired value). Comments, ordering
+    and all unrelated code stay byte-for-byte identical.
+    """
+    path = C.ROOT / "config.py"
+    with open(path, "r", encoding="utf-8", newline="") as f:
+        text = f.read()
+    lines = text.splitlines(keepends=True)
+    tree = ast.parse(text)
+    edits = []
+    for node in tree.body:
+        if not isinstance(node, ast.Assign):
+            continue
+        names = []
+        for t in node.targets:
+            if isinstance(t, ast.Name):
+                names.append(t.id)
+            elif isinstance(t, ast.Tuple):
+                names.extend(e.id for e in t.elts if isinstance(e, ast.Name))
+        if not any(n in only for n in names):
+            continue
+        s, e = node.lineno - 1, node.end_lineno
+        nl = "\r\n" if lines[s].endswith("\r\n") else ("\n" if lines[s].endswith("\n") else "")
+        last_line = lines[e - 1].rstrip("\r\n")
+        tail = last_line[node.end_col_offset:] if node.end_col_offset is not None else ""
+        comment = ("  " + tail.strip()) if tail.strip().startswith("#") else ""
+        if len(names) == 1:
+            n = names[0]
+            val = desired[n]
+            if isinstance(val, dict):
+                body = f"{n} = {_dict_literal(val, len(n) + 3)}"
+            else:
+                body = f"{n} = {_literal(val)}"
+        else:
+            vals = [_literal(desired[n] if n in desired else getattr(C, n)) for n in names]
+            body = f"{', '.join(names)} = {', '.join(vals)}"
+        repl = body.replace("\n", nl) + comment + nl
+        edits.append((s, e, repl))
+    if not edits:
+        return False
+    for s, e, repl in sorted(edits, key=lambda x: -x[0]):
+        lines[s:e] = [repl]
+    new_text = "".join(lines)
+    try:
+        compile(new_text, str(path), "exec")
+    except SyntaxError as ex:  # never write a broken config
+        raise RuntimeError(f"Refusing to write config.py: patched file does not compile ({ex})")
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        f.write(new_text)
+    return True
+
+
 def save(changes):
-    """Apply `changes` (canonical key -> value). Returns (ok, errors, settings)."""
+    """Apply `changes` (canonical key -> value). Returns (ok, errors, settings, info)."""
     before = current_values()
     vals = dict(before)
     for k, v in changes.items():
@@ -214,30 +321,27 @@ def save(changes):
         vals["BLOCKED"] = ",".join(sorted({x.strip().upper() for x in vals["BLOCKED"].split(",") if x.strip()}))
     errors = validate(vals)
     if errors:
-        return False, errors, None
-    ov = load_overrides()
-    entries = []
-    for k, v in vals.items():
-        if k in changes or (k == "BLOCKED" and vals[k] != before[k]):
-            if v == before[k]:
-                continue
-            ov[k] = v
-            entries.append({"key": k, "from": before[k], "to": v})
-    C.OVERRIDES_PATH.write_text(json.dumps(ov, indent=1), encoding="utf-8")
-    log = load_log()
-    for ent in entries:
-        log.insert(0, {"date": dt.datetime.now().strftime("%Y-%m-%d %H:%M"), "who": "you",
-                       "setting": ent["key"], "from": _fmt(ent["from"]), "to": _fmt(ent["to"]),
-                       "reason": "Edited in the interface", "tests": "not run"})
-    LOG_PATH.write_text(json.dumps(log[:200], indent=1), encoding="utf-8")
-    reload_config()
-    return True, {}, groups()
-
-
-def _jsonable(v):
-    if isinstance(v, (set, list, tuple)):
-        return ",".join(sorted(v))
-    return v
+        return False, errors, None, None
+    changed = [k for k in vals if (k in changes or k == "BLOCKED") and vals[k] != before[k]]
+    info = {"changed": changed, "backup": None}
+    if changed:
+        info["backup"] = backup()
+        only = set()
+        for g, key, _l, _t, _u, _h, attr in SETTINGS:
+            if key in changed:
+                only.add(attr[0] if isinstance(attr, tuple) else attr)
+        _patch_config_py(_desired(vals), only)
+        legacy = C.DATA_DIR / "config_overrides.json"
+        if legacy.exists():  # superseded by direct writes into config.py
+            legacy.unlink()
+        reload_config()
+        log = load_log()
+        for k in changed:
+            log.insert(0, {"date": dt.datetime.now().strftime("%Y-%m-%d %H:%M"), "who": "you",
+                           "setting": k, "from": _fmt(before[k]), "to": _fmt(vals[k]),
+                           "reason": "Edited in the interface (written to config.py)", "tests": "not run"})
+        LOG_PATH.write_text(json.dumps(log[:200], indent=1), encoding="utf-8")
+    return True, {}, groups(), info
 
 
 def _fmt(v):
@@ -255,7 +359,4 @@ def backup():
     stamp = dt.datetime.now().strftime("%Y%m%d_%H%M%S")
     dst = BACKUP_DIR / f"config_{stamp}.py.bak"
     shutil.copyfile(C.ROOT / "config.py", dst)
-    ov = C.OVERRIDES_PATH
-    if ov.exists():
-        shutil.copyfile(ov, BACKUP_DIR / f"config_overrides_{stamp}.json.bak")
     return dst.name

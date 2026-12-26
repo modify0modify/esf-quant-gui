@@ -216,13 +216,16 @@ async def config_put(request: Request):
     if unknown:
         raise HTTPException(status_code=400, detail=f"Unknown setting(s): {', '.join(unknown)}")
     try:
-        ok, errors, groups = settings.save(changes)
+        ok, errors, groups, info = settings.save(changes)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e))
     if not ok:
         return JSONResponse({"ok": False, "errors": errors}, status_code=422)
-    return {"ok": True, "groups": groups, "log": settings.load_log(),
-            "note": "Saved to data/config_overrides.json. Rerun the pipeline to apply to results."}
+    return {"ok": True, "groups": groups, "log": settings.load_log(), "changed": info["changed"],
+            "backup": info["backup"],
+            "note": "Written to config.py (backup in data/backups/). Rerun the pipeline to apply to results."}
 
 
 @app.post("/api/config/backup")
