@@ -37,12 +37,6 @@ The repository has two cooperating parts:
 - [Generated outputs](#generated-outputs)
 - [Project structure](#project-structure)
 - [Troubleshooting](#troubleshooting)
-=======
-The interface is a local-first tool: the API listens on `127.0.0.1:8000`, the Vite dev server on `localhost:5180`
-and proxies `/api` to the backend. Nothing is routed to a broker; trade tickets are proposals only.
-
----
->>>>>>> Stashed changes
 
 ## Features
 
@@ -652,7 +646,6 @@ kept only as a schema reference for the data generator `tools/build_demo_data.py
 - **Interface:** ticket "filled" marks and the trade log status are browser-session state; no PDF export; Playwright
   suite not executed in this environment due to missing browser binaries; the archived `tests/fixtures/demo.json`
   remains in the repo as a schema fixture only.
-- **Scope:** this is a research and planning tool — it does not execute or route trades and is not investment advice.
 
 ---
 
@@ -679,7 +672,7 @@ kept only as a schema reference for the data generator `tools/build_demo_data.py
 
 Inspect `outputs/gate_report.csv` to see which screening criteria rejected candidates. Review the input data and configuration before changing gates.
 
-### No feasible optimised portfolio
+### No feasible optimized portfolio
 
 Inspect `outputs/shortlist.csv` and the beta constraints `BETA_LO`/`BETA_HI` in `config.py`. Do not loosen risk constraints without understanding the consequences.
 
@@ -703,29 +696,23 @@ python run_all.py --no-charts
 
 This is a prototype, more user friendly features will be added later.
 
-### Frontend
+### Fronted
 
 Edit `esf-quant-ui/src/`, use `npm run dev` for local development, and run `npm run build` to validate compilation.
 
 ### Quantitative engine
 
-Modules separate data acquisition, screening, estimation, optimisation, risk, monitoring, tickets, and plotting. When changing models, document assumptions, test numerical stability, and verify generated outputs.
+Modules separate data acquisition, screening, estimation, optimization, risk, monitoring, tickets, and plotting. When changing models, document assumptions, test numerical stability, and verify generated outputs.
 
 Review any committed datasets and reports for sensitive information. Python dependencies are currently unpinned in `requirements.txt`, so exact environment reproducibility is not guaranteed.
 
 ### Known limitations
 
-- GUI pipeline execution is simulated, not connected to Python.
-- GUI configuration is not synchronised with `config.py`.
+- ~~GUI pipeline execution is simulated, not connected to Python.~~ (fixed)
+- ~~GUI configuration is not synchronized with `config.py`.~~ (fixed)
 - Market data and model assumptions can materially affect results.
-- Optimisation may be infeasible for some constraints or shortlists.
+- Optimization may be infeasible for some constraints or shortlists.
 
-
-## Additional documentation
-
-There is none.
 =======
-All outputs are model results based on historical data and stated assumptions. They are not forecasts, guarantees
-or personal financial advice. Proposed trade tickets are not executed transactions; verify ticker availability on
-your trading platform before placing orders.
->>>>>>> Stashed changes
+# **DISCLAIMER** # 
+**All outputs are model results based on historical data and stated assumptions. They are not forecasts, guarantees or personal financial advice.**
